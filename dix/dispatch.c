@@ -1059,6 +1059,8 @@ ProcGrabServer(ClientPtr client)
     int rc;
 
     X_REQUEST_HEAD_STRUCT(xReq);
+    if (!XnotifyIsAllowed(client, XNOTIFY_INPUT_GRAB))
+        return BadAccess;
     if (grabState != GrabNone && client != grabClient) {
         ResetCurrentRequest(client);
         client->sequence--;
