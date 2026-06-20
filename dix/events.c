@@ -3688,6 +3688,9 @@ ProcWarpPointer(ClientPtr client)
     X_REQUEST_FIELD_CARD16(dstX);
     X_REQUEST_FIELD_CARD16(dstY);
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_WARP))
+        return Success;
+
     dev = PickPointer(client);
 
     for (DeviceIntPtr tmp = inputInfo.devices; tmp; tmp = tmp->next) {
