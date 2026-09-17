@@ -127,11 +127,9 @@ static Bool formatsDone = FALSE;
 static void
 xf86PrintBanner(void)
 {
-    xf86ErrorFVerb(0, "\nXLibre X Server %s", XLIBRE_VERSION_STRING);
+    xf86ErrorFVerb(0, "\nXiS X Server %s", XLIBRE_VERSION_STRING);
 
-#ifdef XORG_CUSTOM_VERSION
-    xf86ErrorFVerb(0, " (%s)", XORG_CUSTOM_VERSION);
-#endif
+    xf86ErrorFVerb(0, " (compiled %s %s)", __DATE__, __TIME__);
     xf86ErrorFVerb(0, "\nX Protocol Version %d, Revision %d\n",
                    X_PROTOCOL, X_PROTOCOL_REVISION);
 #ifdef HAS_UTSNAME
