@@ -32,6 +32,7 @@
 #include <X11/extensions/dpmsconst.h>
 
 #include <math.h>
+#include "os/mathx_priv.h"
 
 #include "include/xf86DDC.h"
 #ifdef CONFIG_XSCALE
@@ -717,20 +718,44 @@ xf86_crtc_load_cursor_argb(xf86CrtcPtr crtc, CursorPtr cursor)
     double scale_x = 1.0, scale_y = 1.0;
     Bool scaled = xf86CrtcCursorScale(crtc, &scale_x, &scale_y);
 
-    for (y = 0; y < image_height; y++)
-        for (x = 0; x < image_width; x++) {
-            xf86_crtc_rotate_coord(rotation, image_width, image_height, x, y,
-                                   &xin, &yin);
-            if (scaled) {
-                xin = (int) (xin / scale_x);
-                yin = (int) (yin / scale_y);
+    if (rotation == RR_Rotate_0 && !scaled) {
+        int copy_width = MIN(source_width, image_width);
+        int copy_height = MIN(source_height, image_height);
+
+        for (y = 0; y < copy_height; y++) {
+            CARD32 *dst = cursor_image + y * image_width;
+            const CARD32 *src = cursor_source + y * source_width;
+
+            memcpy(dst, src, copy_width * sizeof(CARD32));
+
+            if (copy_width < image_width) {
+                memset(dst + copy_width, 0,
+                    (image_width - copy_width) * sizeof(CARD32));
             }
-            if (xin < source_width && yin < source_height)
-                bits = cursor_source[yin * source_width + xin];
-            else
-                bits = 0;
-            cursor_image[y * image_width + x] = bits;
         }
+
+        if (copy_height < image_height) {
+            memset(cursor_image + copy_height * image_width, 0,
+                (image_height - copy_height) * image_width *
+                sizeof(CARD32));
+        }
+    } else {
+
+        for (y = 0; y < image_height; y++)
+            for (x = 0; x < image_width; x++) {
+                xf86_crtc_rotate_coord(rotation, image_width, image_height, x, y,
+                                    &xin, &yin);
+                if (scaled) {
+                    xin = (int) (xin / scale_x);
+                    yin = (int) (yin / scale_y);
+                }
+                if (xin < source_width && yin < source_height)
+                    bits = cursor_source[yin * source_width + xin];
+                else
+                    bits = 0;
+                cursor_image[y * image_width + x] = bits;
+            }
+    }
 
     return xf86_driver_load_cursor_argb(crtc, cursor_image);
 }
