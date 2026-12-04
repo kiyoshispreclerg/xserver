@@ -190,6 +190,8 @@ _X_EXPORT XF86ModuleData modesettingModuleData = {
     .setup = Setup
 };
 
+XF86_MODULE_VERSION_SUFFIX(modesetting, PACKAGE_VERSION_SUFFIX);
+
 static void *
 Setup(void *module, void *opts, int *errmaj, int *errmin)
 {
@@ -329,7 +331,7 @@ check_outputs(int fd, int *count)
 }
 
 static Bool
-probe_hw(const char *dev, struct xf86_platform_device *platform_dev)
+probe_hw(const char *dev, struct xf86_platform_device *platform_dev, char **node)
 {
     int fd;
 
@@ -346,6 +348,8 @@ probe_hw(const char *dev, struct xf86_platform_device *platform_dev)
     if (fd != -1) {
         int ret = check_outputs(fd, NULL);
 
+        if (ret && node)
+            *node = drmGetDeviceNameFromFd2(fd);
         close(fd);
         return ret;
     }
@@ -503,7 +507,7 @@ ms_platform_probe(DriverPtr driver,
     if (flags & PLATFORM_PROBE_GPU_SCREEN)
         scr_flags = XF86_ALLOCATE_GPU_SCREEN;
 
-    if (probe_hw(path, dev)) {
+    if (probe_hw(path, dev, NULL)) {
         scrn = xf86AllocateScreen(driver, scr_flags);
         if (xf86IsEntitySharable(entity_num))
             xf86SetEntityShared(entity_num);
@@ -543,11 +547,19 @@ Probe(DriverPtr drv, int flags)
     for (i = 0; i < numDevSections; i++) {
         int entity_num = -1;
         ScrnInfoPtr scrn = NULL;
+        char *node = NULL;
         const char *dev = xf86FindOptionValue(devSections[i]->options, "kmsdev");
 
-        if (probe_hw(dev, NULL)) {
+        if (probe_hw(dev, NULL, dev ? NULL : &node)) {
+            /* the slot check assumes card0 unless kmsdev names the probed node */
+            if (node) {
+                devSections[i]->options =
+                    xf86ReplaceStrOption(devSections[i]->options, "kmsdev", node);
+                dev = xf86FindOptionValue(devSections[i]->options, "kmsdev");
+            }
             entity_num = xf86ClaimFbSlot(drv, 0, devSections[i], TRUE);
         }
+        free(node);
 
         if (entity_num != -1) {
             scrn = xf86ConfigFbEntity(scrn, 0, entity_num, NULL, NULL, NULL, NULL);
@@ -1127,6 +1139,35 @@ probe_if_is_running_single_size_hwcursor_gpu(drmmode_ptr drmmode){
     drmmode->fixed_size_cursor = borked_cursor;
 }
 
+/**
+ * This function exist because there are necesary extra work around for correct behaviour,
+ * for example: force software rendering for cursor.
+ */
+static inline bool
+ms_is_running_virtual_gpu(drmmode_ptr drmmode)
+{
+    drmVersionPtr version = drmGetVersion(drmmode->fd);
+    if (!version) {
+        return false;
+    }
+
+    if (!version->name ||
+        strstr(version->name, "bochs-drm") ||
+        strstr(version->name, "evdi") ||
+        strstr(version->name, "vboxvideo") ||
+        strstr(version->name, "virtio_gpu") ||
+        strstr(version->name, "vkms") ||
+        strstr(version->name, "vmwgfx") ||
+        strstr(version->name, "qxl" )) {
+        drmFreeVersion(version);
+        return true;
+    }
+
+    drmFreeVersion(version);
+    return false;
+}
+
+
 static void
 FreeScreen(ScrnInfoPtr pScrn)
 {
@@ -1442,6 +1483,27 @@ PreInit(ScrnInfoPtr pScrn, int flags)
 
     if (xf86ReturnOptValBool(ms->drmmode.Options, OPTION_SW_CURSOR, FALSE)) {
         ms->drmmode.sw_cursor = TRUE;
+    } else {
+        /* we have situation where cursor in virtual envirioment doesn't work as expected and can be confusing for users, for example under qemu:
+         * - if display backend is `gtk`, by default cursor is showed when window is out of focus and hidden when in focus (it have to be rendered by vm gpu in software).
+         * - if display backend us `sdl` it always shows cursor regardless of drmModeSetCursor2 & friends settings
+         * - if vm run under spice backed using qxl display, the rendering application (remote-viewer) behaves correctly
+         *  for more detail see : https://www.qemu.org/docs/master/system/qemu-manpage.html search `show-cursor`
+         *
+         *  until better solution is found, force software cursor
+        */
+        if (ms_is_running_virtual_gpu(&ms->drmmode)){
+
+            drmVersionPtr version = drmGetVersion(ms->drmmode.fd);
+            const char *name="N/A";
+            if (version){
+                name = version->name;
+            }
+            xf86DrvMsg(pScrn->scrnIndex, X_WARNING, "Forcing software cursor on virtual machine driver %s due to known issues\n", name);
+            drmFreeVersion(version);
+
+            ms->drmmode.sw_cursor = TRUE;
+        }
     }
 
     probe_if_is_running_single_size_hwcursor_gpu(&ms->drmmode);
@@ -1932,16 +1994,20 @@ modesetCreateScreenResources(ScreenPtr pScreen)
         pScrPriv->rrStartFlippingPixmapTracking = msStartFlippingPixmapTracking;
     }
 
-    if (ms->vrr_support &&
-        !dixRegisterPrivateKey(&ms->drmmode.vrrPrivateKeyRec,
-                               PRIVATE_WINDOW,
-                               sizeof(struct ms_vrr_priv)))
-            return FALSE;
+    /* window keys: a GPU screen has no windows, and when it is hot-added
+     * windows already exist, so registering them would fail */
+    if (!pScrn->is_gpu) {
+        if (ms->vrr_support &&
+            !dixRegisterPrivateKey(&ms->drmmode.vrrPrivateKeyRec,
+                                   PRIVATE_WINDOW,
+                                   sizeof(struct ms_vrr_priv)))
+                return FALSE;
 
-    if (!dixRegisterPrivateKey(&asyncFlipPrivateKeyRec,
-                               PRIVATE_WINDOW,
-                               sizeof(struct ms_async_flip_priv)))
-            return FALSE;
+        if (!dixRegisterPrivateKey(&asyncFlipPrivateKeyRec,
+                                   PRIVATE_WINDOW,
+                                   sizeof(struct ms_async_flip_priv)))
+                return FALSE;
+    }
 
     return ret;
 }
@@ -2380,7 +2446,7 @@ ScreenInit(ScreenPtr pScreen, int argc, char **argv)
 
     pScrn->vtSema = TRUE;
 
-    if (ms->vrr_support)
+    if (ms->vrr_support && !pScrn->is_gpu)
         pScreen->SetWindowVRRMode = msSetWindowVRRMode;
 
     return TRUE;

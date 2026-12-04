@@ -4,7 +4,7 @@ project('xserver', 'c',
             'c_std=gnu99',
             'warning_level=1',
         ],
-        version: '25.2.4-rc1',
+        version: '25.2.4-rc2',
         meson_version: '>= 0.61.0',
 )
 release_date = '2026-11-20'
@@ -82,7 +82,7 @@ endforeach
 
 add_project_arguments(common_wflags, language : ['c', 'objc'])
 
-libdrm_req = '>= 2.4.89'
+libdrm_req = '>= 2.4.104'
 libselinux_req = '>= 2.0.86'
 xext_req = '>= 1.0.99.4'
 xproto_req = '>= 7.0.31'
