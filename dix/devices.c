@@ -1769,6 +1769,8 @@ ProcSetModifierMapping(ClientPtr client)
         return BadLength;
 
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     int rc = change_modmap(client, PickKeyboard(client), (KeyCode *) &stuff[1],
                        stuff->numKeyPerModifier);
     if (rc == MappingFailed)
@@ -1837,6 +1839,8 @@ ProcChangeKeyboardMapping(ClientPtr client)
         .map = (KeySym *) &stuff[1],
     };
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     int rc = dixCallDeviceAccessCallback(client, pDev, DixManageAccess);
     if (rc != Success)
         return rc;
@@ -1896,6 +1900,8 @@ ProcSetPointerMapping(ClientPtr client)
         }
     }
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     int ret = ApplyPointerMapping(ptr, map, stuff->nElts, client);
 
     if (ret == -1)
@@ -2180,6 +2186,8 @@ ProcChangeKeyboardControl(ClientPtr client)
         (sizeof(xChangeKeyboardControlReq) >> 2) + Ones(vmask))
         return BadLength;
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     DeviceIntPtr keyboard = PickKeyboard(client);
 
     for (DeviceIntPtr pDev = inputInfo.devices; pDev; pDev = pDev->next) {
@@ -2279,6 +2287,8 @@ ProcChangePointerControl(ClientPtr client)
     X_REQUEST_FIELD_CARD16(accelDenum);
     X_REQUEST_FIELD_CARD16(threshold);
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     DeviceIntPtr mouse = PickPointer(client);
 
     /* If the device has no PtrFeedbackPtr, the xserver has a bug */
