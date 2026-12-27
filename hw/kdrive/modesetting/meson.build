@@ -15,9 +15,10 @@ if build_glamor
     srcs += 'ms_glamor.c'
 endif
 
-modesetting_os = stub
 if build_kdrive_linux
     modesetting_os = linux
+else
+    modesetting_os = stub
 endif
 
 xmodesetting_server = executable(
