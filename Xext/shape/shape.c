@@ -57,6 +57,7 @@ in this Software without prior written authorization from The Open Group.
 #include "protocol-versions.h"
 
 #include "shape_intern.h"
+#include "Xext/xnotify/xnotify.h"
 
 Bool noShapeExtension = FALSE;
 
@@ -249,6 +250,8 @@ ShapeRectangles(ClientPtr client, xShapeRectanglesReq *stuff)
 
     UpdateCurrentTime();
     X_CALL_CHECK_ERR(dixLookupWindow(&pWin, stuff->dest, client, DixSetAttrAccess));
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     switch (stuff->destKind) {
     case ShapeBounding:
@@ -349,6 +352,8 @@ ShapeMask(ClientPtr client, xShapeMaskReq *stuff)
     UpdateCurrentTime();
 
     X_CALL_CHECK_ERR(dixLookupWindow(&pWin, stuff->dest, client, DixSetAttrAccess));
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     switch (stuff->destKind) {
     case ShapeBounding:
@@ -459,6 +464,8 @@ ShapeCombine(ClientPtr client, xShapeCombineReq *stuff)
     UpdateCurrentTime();
 
     X_CALL_CHECK_ERR(dixLookupWindow(&pDestWin, stuff->dest, client, DixSetAttrAccess));
+    if (pDestWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     if (!MakeWindowOptional(pDestWin))
         return BadAlloc;
@@ -479,6 +486,8 @@ ShapeCombine(ClientPtr client, xShapeCombineReq *stuff)
     }
 
     X_CALL_CHECK_ERR(dixLookupWindow(&pSrcWin, stuff->src, client, DixGetAttrAccess));
+    if (pSrcWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_SCREEN))
+        return BadAccess;
 
     switch (stuff->srcKind) {
     case ShapeBounding:
@@ -581,6 +590,8 @@ ShapeOffset(ClientPtr client, xShapeOffsetReq *stuff)
     UpdateCurrentTime();
 
     X_CALL_CHECK_ERR(dixLookupWindow(&pWin, stuff->dest, client, DixSetAttrAccess));
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     switch (stuff->destKind) {
     case ShapeBounding:
@@ -646,6 +657,8 @@ ProcShapeQueryExtents(ClientPtr client)
 
     WindowPtr pWin;
     X_CALL_CHECK_ERR(dixLookupWindow(&pWin, stuff->window, client, DixGetAttrAccess));
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     RegionPtr boundRegion;
     BoxRec boundBox;
@@ -715,6 +728,8 @@ ProcShapeSelectInput(ClientPtr client)
         swapl(&stuff->window);
 
     X_CALL_CHECK_ERR(dixLookupWindow(&pWin, stuff->window, client, DixReceiveAccess));
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     ShapeEventPtr pShapeEvent, *pHead = SHAPE_WINDOW_PRIVADDR(pWin);
     switch (stuff->enable) {
@@ -864,6 +879,8 @@ ProcShapeGetRectangles(ClientPtr client)
     RegionPtr region;
 
     X_CALL_CHECK_ERR(dixLookupWindow(&pWin, stuff->window, client, DixGetAttrAccess));
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     switch (stuff->kind) {
     case ShapeBounding:
