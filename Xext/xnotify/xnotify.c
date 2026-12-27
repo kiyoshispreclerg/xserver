@@ -1513,6 +1513,18 @@ XnotifyWindowTreeIsForeign(ClientPtr client, WindowPtr pWin)
     return FALSE;
 }
 
+/* Hot-path variant for gates that run per draw call (Render): once the
+ * grant is in the client's cached mask, answer with a bit test and no
+ * REPORT bookkeeping. Anything not cached takes the full path, so the
+ * first grant, the prompt and the report happen exactly as before. */
+Bool
+XnotifyIsAllowedQuiet(ClientPtr client, const int action) {
+    if (xnotify_enabled && security_mode &&
+        (*XnotifyPermMask(client) & (1U << (action - 1))))
+        return TRUE;
+    return XnotifyIsAllowed(client, action);
+}
+
 Bool
 XnotifyIsAllowed(ClientPtr client, const int action) {
     if (!xnotify_enabled)
