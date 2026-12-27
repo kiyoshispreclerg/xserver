@@ -3374,6 +3374,9 @@ ProcSetScreenSaver(ClientPtr client)
             return rc;
     });
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_RANDR))
+        return BadAccess;
+
     blankingOption = stuff->preferBlank;
     if ((blankingOption != DontPreferBlanking) &&
         (blankingOption != PreferBlanking) &&
@@ -3661,6 +3664,8 @@ ProcForceScreenSaver(ClientPtr client)
         client->errorValue = stuff->mode;
         return BadValue;
     }
+    if (!XnotifyIsAllowed(client, XNOTIFY_RANDR))
+        return BadAccess;
     rc = dixSaveScreens(client, SCREEN_SAVER_FORCER, (int) stuff->mode);
     if (rc != Success)
         return rc;
