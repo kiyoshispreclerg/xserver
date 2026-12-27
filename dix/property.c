@@ -207,6 +207,10 @@ ProcRotateProperties(ClientPtr client)
     rc = dixLookupWindow(&pWin, p.window, p.client, DixSetPropAccess);
     if (rc != Success || stuff->nAtoms <= 0)
         return rc;
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->window;
+        return BadAccess;
+    }
 
     props = calloc(p.nAtoms, sizeof(PropertyPtr));
     saved = calloc(p.nAtoms, sizeof(PropertyRec));
@@ -762,6 +766,10 @@ ProcDeleteProperty(ClientPtr client)
     int result = dixLookupWindow(&pWin, p.window, p.client, DixSetPropAccess);
     if (result != Success)
         return result;
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->window;
+        return BadAccess;
+    }
 
     return DeleteProperty(p.client, pWin, p.property);
 }
