@@ -6163,6 +6163,10 @@ ProcGrabButton(ClientPtr client)
     rc = dixLookupWindow(&pWin, stuff->grabWindow, client, DixSetAttrAccess);
     if (rc != Success)
         return rc;
+    /* Passive button grab on another client's window (or the root):
+     * same HOTKEY gate GrabKey already has. Own window stays free. */
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_HOTKEY))
+        return BadValue;
     if (stuff->confineTo == None)
         confineTo = NullWindow;
     else {
