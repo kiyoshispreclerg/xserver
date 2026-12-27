@@ -38,6 +38,8 @@
 #include <regionstr.h>
 #include <gcstruct.h>
 #include <window.h>
+#include "Xext/xnotify/xnotify.h"
+#include "dix/resource_priv.h"
 
 RESTYPE RegionResType;
 
@@ -115,6 +117,9 @@ ProcXFixesCreateRegionFromBitmap(ClientPtr client)
     }
     if (pPixmap->drawable.depth != 1)
         return BadMatch;
+    if (XnotifyDrawableIsForeign(client, &pPixmap->drawable) &&
+        !XnotifyIsAllowed(client, XNOTIFY_SCREEN))
+        return BadAccess;
 
     RegionPtr pRegion = BitmapToRegion(pPixmap->drawable.pScreen, pPixmap);
 
@@ -143,6 +148,8 @@ ProcXFixesCreateRegionFromWindow(ClientPtr client)
         client->errorValue = stuff->window;
         return rc;
     }
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     RegionPtr pRegion;
     bool copy = TRUE;
@@ -494,6 +501,8 @@ SingleXFixesSetWindowShapeRegion(ClientPtr client, xXFixesSetWindowShapeRegionRe
         client->errorValue = stuff->dest;
         return rc;
     }
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     RegionPtr pRegion;
     VERIFY_REGION_OR_NONE(pRegion, stuff->region, client, DixWriteAccess);
