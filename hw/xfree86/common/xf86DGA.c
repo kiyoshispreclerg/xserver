@@ -1251,7 +1251,7 @@ ProcXDGAOpenFramebuffer(ClientPtr client)
                             (int *) &reply.size,
                             (int *) &reply.offset,
                             (int *) &reply.extra)) {
-        return BadAlloc;
+        return DGAErrorBase + XF86DGANoDirectVideoMode;
     }
 
     nameSize = deviceName ? (strlen(deviceName) + 1) : 0;
@@ -1760,7 +1760,7 @@ ProcXF86DGAGetVideoLL(ClientPtr client)
     if (!DGAOpenFramebuffer(stuff->screen, &name,
                             (unsigned char **) (&rep.offset),
                             (int *) (&rep.bank_size), &offset, &flags))
-        return BadAlloc;
+        return DGAErrorBase + XF86DGANoDirectVideoMode;
 
     rep.offset += mode.offset;
     rep.width = mode.bytesPerScanline / (mode.bitsPerPixel >> 3);
@@ -1963,8 +1963,13 @@ ProcXF86DGAQueryDirectVideo(ClientPtr client)
     if (stuff->screen >= screenInfo.numScreens)
         return BadValue;
 
+    /* Report no direct video when the input grab would be denied, so
+     * clients probing for DGA mouse (SDL 1.2) fall back to warping
+     * instead of dying on the BadAccess from DirectVideo. */
     xXF86DGAQueryDirectVideoReply rep = {
-        .flags = DGAAvailable(stuff->screen) ? XF86DGADirectPresent : 0,
+        .flags = (DGAAvailable(stuff->screen) &&
+                  XnotifyIsAllowed(client, XNOTIFY_INPUT_GRAB))
+                     ? XF86DGADirectPresent : 0,
     };
     return X_SEND_REPLY_SIMPLE(client, rep);
 }
