@@ -52,6 +52,7 @@ Equipment Corporation.
 #include "scrnintstr.h"
 #include "windowstr.h"
 #include "protocol-versions.h"
+#include "Xext/xnotify/xnotify.h"
 
 Bool noDPMSExtension = FALSE;
 
@@ -383,6 +384,20 @@ static int
 ProcDPMSDispatch(ClientPtr client)
 {
     REQUEST(xReq);
+
+    /* Display power is display configuration: RANDR. Queries and
+     * event selection stay free. */
+    switch (stuff->data) {
+    case X_DPMSSetTimeouts:
+    case X_DPMSEnable:
+    case X_DPMSDisable:
+    case X_DPMSForceLevel:
+        if (!XnotifyIsAllowed(client, XNOTIFY_RANDR))
+            return BadAccess;
+        break;
+    default:
+        break;
+    }
 
     switch (stuff->data) {
     case X_DPMSGetVersion:
