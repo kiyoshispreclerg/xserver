@@ -180,6 +180,10 @@ SingleCompositeUnredirectWindow(ClientPtr client, xCompositeUnredirectWindowReq 
     VERIFY_WINDOW(pWin, stuff->window, client,
                   DixSetAttrAccess | DixManageAccess | DixBlendAccess);
 
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_COMPOSITE)) {
+        return BadAccess;
+    }
+
     return compUnredirectWindow(client, pWin, stuff->update);
 }
 
@@ -190,6 +194,10 @@ SingleCompositeUnredirectSubwindows(ClientPtr client, xCompositeUnredirectSubwin
 
     VERIFY_WINDOW(pWin, stuff->window, client,
                   DixSetAttrAccess | DixManageAccess | DixBlendAccess);
+
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_COMPOSITE)) {
+        return BadAccess;
+    }
 
     return compUnredirectSubwindows(client, pWin, stuff->update);
 }
