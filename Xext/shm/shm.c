@@ -494,6 +494,9 @@ ShmPutImage(ClientPtr client, xShmPutImageReq *stuff)
     ShmDescPtr shmdesc;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     VERIFY_SHMPTR(stuff->shmseg, stuff->offset, FALSE, shmdesc, client);
     if ((stuff->sendEvent != xTrue) && (stuff->sendEvent != xFalse))
         return BadValue;
