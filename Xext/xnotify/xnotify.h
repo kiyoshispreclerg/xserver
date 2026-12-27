@@ -92,6 +92,9 @@ ClientExeInfo GetClientExeInfo(ClientPtr client);
 void XnotifyReport(ClientPtr client, const int action);
 void XnotifyAddPending(const char *exe, int action);
 Bool XnotifyIsAllowed(ClientPtr client, const int action);
+/* Same check, but a grant already in the client's cached mask returns
+ * with a bit test and no REPORT: for per-draw-call gates. */
+Bool XnotifyIsAllowedQuiet(ClientPtr client, const int action);
 /* Ownership helpers for the gates: is this drawable/window another
  * client's? The root window belongs to the server, so it counts as
  * foreign for every client. The tree variant also looks at descendants,
