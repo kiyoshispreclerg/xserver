@@ -47,6 +47,7 @@ THE USE OR PERFORMANCE OF THIS SOFTWARE.
 #include "inputstr.h"
 #include "extnsionst.h"
 #include "protocol-versions.h"
+#include "Xext/xnotify/xnotify.h"
 
 
 int XkbEventBase;
@@ -5733,6 +5734,11 @@ static int ProcXkbGetKbdByName(ClientPtr client)
     if (!(client->xkbClientFlags & _XkbClientInitialized))
         return BadAccess;
 
+    /* With load set this compiles and installs a whole new keymap:
+     * a mutating request wearing a Get name. */
+    if (stuff->load && !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
+
     CHK_MASK_LEGAL(0x01, stuff->want, XkbGBN_AllComponentsMask);
     CHK_MASK_LEGAL(0x02, stuff->need, XkbGBN_AllComponentsMask);
 
@@ -6862,6 +6868,28 @@ static int
 ProcXkbDispatch(ClientPtr client)
 {
     REQUEST(xReq);
+
+    /* Mutating Xkb requests rewrite the global keymap/controls:
+     * MANAGE, like the core remapping requests. Queries, per-client
+     * flags and the bell stay free. */
+    switch (stuff->data) {
+    case X_kbLatchLockState:
+    case X_kbSetControls:
+    case X_kbSetMap:
+    case X_kbSetCompatMap:
+    case X_kbSetIndicatorMap:
+    case X_kbSetNamedIndicator:
+    case X_kbSetNames:
+    case X_kbSetGeometry:
+    case X_kbSetDeviceInfo:
+    case X_kbSetDebuggingFlags:
+        if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+            return BadAccess;
+        break;
+    default:
+        break;
+    }
+
     switch (stuff->data) {
     case X_kbUseExtension:
         return ProcXkbUseExtension(client);
