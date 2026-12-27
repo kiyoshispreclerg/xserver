@@ -78,6 +78,7 @@ SOFTWARE.
 /* modules local to Xi */
 #include "handlers.h"
 #include "xibarriers.h"
+#include "Xext/xnotify/xnotify.h"
 #include "xiproperty.h"
 
 /* Masks for XI events have to be aligned with core event (partially anyway).
@@ -201,6 +202,51 @@ ProcIDispatch(ClientPtr client)
     REQUEST(xReq);
 
     UpdateCurrentTimeIf();
+
+    /* Device administration and global remapping (XI1 and XI2) had no
+     * gate at all: hierarchy, device properties, key/button/modifier
+     * mapping, feedback and valuators are MANAGE, device focus is
+     * FOCUS (XISetFocus bypassed the core gate), cursor change is
+     * CURSOR, an active device grab is INPUT_GRAB and sending an
+     * extension event to another window is MANAGE, like core
+     * SendEvent. Queries, own-grab release and event selection (whose
+     * delivery is already filtered by XNOTIFY_INPUT) stay free. */
+    switch (stuff->data) {
+        case X_SetDeviceMode:
+        case X_ChangeKeyboardDevice:
+        case X_ChangePointerDevice:
+        case X_ChangeFeedbackControl:
+        case X_ChangeDeviceKeyMapping:
+        case X_SetDeviceModifierMapping:
+        case X_SetDeviceButtonMapping:
+        case X_SendExtensionEvent:
+        case X_SetDeviceValuators:
+        case X_ChangeDeviceControl:
+        case X_ChangeDeviceProperty:
+        case X_DeleteDeviceProperty:
+        case X_XIChangeHierarchy:
+        case X_XISetClientPointer:
+        case X_XIChangeProperty:
+        case X_XIDeleteProperty:
+            if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+                return BadAccess;
+            break;
+        case X_SetDeviceFocus:
+        case X_XISetFocus:
+            if (!XnotifyIsAllowed(client, XNOTIFY_FOCUS))
+                return BadAccess;
+            break;
+        case X_XIChangeCursor:
+            if (!XnotifyIsAllowed(client, XNOTIFY_CURSOR))
+                return BadAccess;
+            break;
+        case X_GrabDevice:
+            if (!XnotifyIsAllowed(client, XNOTIFY_INPUT_GRAB))
+                return BadAccess;
+            break;
+        default:
+            break;
+    }
 
     switch (stuff->data) {
         case X_GetExtensionVersion:
