@@ -2528,6 +2528,8 @@ GrabButton(ClientPtr client, DeviceIntPtr dev, DeviceIntPtr modifier_device,
     rc = dixLookupWindow(&pWin, param->grabWindow, client, DixSetAttrAccess);
     if (rc != Success)
         return rc;
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_HOTKEY))
+        return BadValue;
 
     if (grabtype == XI)
         type = DeviceButtonPress;
@@ -2611,6 +2613,8 @@ GrabWindow(ClientPtr client, DeviceIntPtr dev, int type,
     rc = dixLookupWindow(&pWin, param->grabWindow, client, DixSetAttrAccess);
     if (rc != Success)
         return rc;
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_HOTKEY))
+        return BadValue;
     if (param->cursor == None)
         cursor = NullCursor;
     else {
@@ -2656,6 +2660,8 @@ GrabTouchOrGesture(ClientPtr client, DeviceIntPtr dev, DeviceIntPtr mod_dev,
     rc = dixLookupWindow(&pWin, param->grabWindow, client, DixSetAttrAccess);
     if (rc != Success)
         return rc;
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_HOTKEY))
+        return BadValue;
     rc = dixCallDeviceAccessCallback(client, dev, DixGrabAccess);
     if (rc != Success)
         return rc;
