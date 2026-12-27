@@ -58,6 +58,8 @@
 #include "cursorstr.h"
 #include "xace.h"
 #include "protocol-versions.h"
+#include "Xext/xnotify/xnotify.h"
+#include "dix/resource_priv.h"
 
 Bool noRenderExtension = FALSE;
 Bool usePanoramiX = FALSE;
@@ -394,6 +396,28 @@ ProcRenderQueryPictIndexValues(ClientPtr client)
     return X_SEND_REPLY_WITH_RPCBUF(client, reply, rpcbuf);
 }
 
+/* Render had no Xnotify gate at all: compositing into another
+ * client's window paints over it (MANAGE, like core drawing), and
+ * using another client's drawable as source/mask reads it (SCREEN,
+ * like GetImage). Mutating a picture somebody else created is
+ * MANAGE too. Creating a picture stays free; the use is gated. */
+static Bool
+PictureDrawableDenied(ClientPtr client, PicturePtr pPicture, int action)
+{
+    return pPicture && pPicture->pDrawable &&
+        XnotifyDrawableIsForeign(client, pPicture->pDrawable) &&
+        !XnotifyIsAllowedQuiet(client, action);
+}
+
+static Bool
+PictureMutationDenied(ClientPtr client, PicturePtr pPicture, XID pictID)
+{
+    if (CLIENT_BITS(pictID) != client->clientAsMask &&
+        !XnotifyIsAllowedQuiet(client, XNOTIFY_MANAGE))
+        return TRUE;
+    return PictureDrawableDenied(client, pPicture, XNOTIFY_MANAGE);
+}
+
 static int
 SingleRenderCreatePicture(ClientPtr client, xRenderCreatePictureReq *stuff)
 {
@@ -438,6 +462,8 @@ SingleRenderChangePicture(ClientPtr client, xRenderChangePictureReq *stuff, Pict
     int len;
 
     VERIFY_PICTURE(pPicture, pictID, client, DixSetAttrAccess);
+    if (PictureMutationDenied(client, pPicture, pictID))
+        return BadAccess;
 
     len = client->req_len - bytes_to_int32(sizeof(xRenderChangePictureReq));
     if (Ones(stuff->mask) != len)
@@ -456,6 +482,8 @@ SingleRenderSetPictureClipRectangles(ClientPtr client,
     int nr;
 
     VERIFY_PICTURE(pPicture, pictID, client, DixSetAttrAccess);
+    if (PictureMutationDenied(client, pPicture, pictID))
+        return BadAccess;
     if (!pPicture->pDrawable)
         return RenderErrBase + BadPicture;
 
@@ -476,6 +504,8 @@ SingleRenderFreePicture(ClientPtr client)
     REQUEST(xRenderFreePictureReq);
 
     VERIFY_PICTURE(pPicture, stuff->picture, client, DixDestroyAccess);
+    if (PictureMutationDenied(client, pPicture, stuff->picture))
+        return BadAccess;
     FreeResource(stuff->picture, X11_RESTYPE_NONE);
     return Success;
 }
@@ -508,6 +538,10 @@ SingleRenderComposite(ClientPtr client, xRenderCompositeReq *stuff)
         return BadDrawable;
     VERIFY_PICTURE(pSrc, stuff->src, client, DixReadAccess);
     VERIFY_ALPHA(pMask, stuff->mask, client, DixReadAccess);
+    if (PictureDrawableDenied(client, pDst, XNOTIFY_MANAGE) ||
+        PictureDrawableDenied(client, pSrc, XNOTIFY_SCREEN) ||
+        PictureDrawableDenied(client, pMask, XNOTIFY_SCREEN))
+        return BadAccess;
     if ((pSrc->pDrawable &&
          pSrc->pDrawable->pScreen != pDst->pDrawable->pScreen) || (pMask &&
                                                                    pMask->
@@ -546,6 +580,9 @@ SingleRenderTrapezoids(ClientPtr client, xRenderTrapezoidsReq *stuff)
     VERIFY_PICTURE(pDst, stuff->dst, client, DixWriteAccess);
     if (!pDst->pDrawable)
         return BadDrawable;
+    if (PictureDrawableDenied(client, pDst, XNOTIFY_MANAGE) ||
+        PictureDrawableDenied(client, pSrc, XNOTIFY_SCREEN))
+        return BadAccess;
     if (pSrc->pDrawable && pSrc->pDrawable->pScreen != pDst->pDrawable->pScreen)
         return BadMatch;
     if (stuff->maskFormat) {
@@ -582,6 +619,9 @@ SingleRenderTriangles(ClientPtr client, xRenderTrianglesReq *stuff)
     VERIFY_PICTURE(pDst, stuff->dst, client, DixWriteAccess);
     if (!pDst->pDrawable)
         return BadDrawable;
+    if (PictureDrawableDenied(client, pDst, XNOTIFY_MANAGE) ||
+        PictureDrawableDenied(client, pSrc, XNOTIFY_SCREEN))
+        return BadAccess;
     if (pSrc->pDrawable && pSrc->pDrawable->pScreen != pDst->pDrawable->pScreen)
         return BadMatch;
     if (stuff->maskFormat) {
@@ -618,6 +658,9 @@ SingleRenderTriStrip(ClientPtr client, xRenderTriStripReq *stuff)
     VERIFY_PICTURE(pDst, stuff->dst, client, DixWriteAccess);
     if (!pDst->pDrawable)
         return BadDrawable;
+    if (PictureDrawableDenied(client, pDst, XNOTIFY_MANAGE) ||
+        PictureDrawableDenied(client, pSrc, XNOTIFY_SCREEN))
+        return BadAccess;
     if (pSrc->pDrawable && pSrc->pDrawable->pScreen != pDst->pDrawable->pScreen)
         return BadMatch;
     if (stuff->maskFormat) {
@@ -654,6 +697,9 @@ SingleRenderTriFan(ClientPtr client, xRenderTriFanReq *stuff)
     VERIFY_PICTURE(pDst, stuff->dst, client, DixWriteAccess);
     if (!pDst->pDrawable)
         return BadDrawable;
+    if (PictureDrawableDenied(client, pDst, XNOTIFY_MANAGE) ||
+        PictureDrawableDenied(client, pSrc, XNOTIFY_SCREEN))
+        return BadAccess;
     if (pSrc->pDrawable && pSrc->pDrawable->pScreen != pDst->pDrawable->pScreen)
         return BadMatch;
     if (stuff->maskFormat) {
@@ -1084,6 +1130,9 @@ SingleRenderCompositeGlyphs(ClientPtr client, xRenderCompositeGlyphsReq *stuff)
     VERIFY_PICTURE(pDst, stuff->dst, client, DixWriteAccess);
     if (!pDst->pDrawable)
         return BadDrawable;
+    if (PictureDrawableDenied(client, pDst, XNOTIFY_MANAGE) ||
+        PictureDrawableDenied(client, pSrc, XNOTIFY_SCREEN))
+        return BadAccess;
     if (pSrc->pDrawable && pSrc->pDrawable->pScreen != pDst->pDrawable->pScreen)
         return BadMatch;
     if (stuff->maskFormat) {
@@ -1220,6 +1269,8 @@ SingleRenderFillRectangles(ClientPtr client, xRenderFillRectanglesReq *stuff)
     VERIFY_PICTURE(pDst, stuff->dst, client, DixWriteAccess);
     if (!pDst->pDrawable)
         return BadDrawable;
+    if (PictureDrawableDenied(client, pDst, XNOTIFY_MANAGE))
+        return BadAccess;
 
     things = (client->req_len << 2) - sizeof(xRenderFillRectanglesReq);
     if (things & 4)
@@ -1459,6 +1510,8 @@ SingleRenderSetPictureTransform(ClientPtr client,
     PicturePtr pPicture;
 
     VERIFY_PICTURE(pPicture, stuff->picture, client, DixSetAttrAccess);
+    if (PictureMutationDenied(client, pPicture, stuff->picture))
+        return BadAccess;
     return SetPictureTransform(pPicture, (PictTransform *) &stuff->transform);
 }
 
@@ -1552,6 +1605,8 @@ SingleRenderSetPictureFilter(ClientPtr client, xRenderSetPictureFilterReq *stuff
     char *name;
 
     VERIFY_PICTURE(pPicture, stuff->picture, client, DixSetAttrAccess);
+    if (PictureMutationDenied(client, pPicture, stuff->picture))
+        return BadAccess;
     name = (char *) (stuff + 1);
     params = (xFixed *) (name + pad_to_int32(stuff->nbytes));
     nparams = ((xFixed *) stuff + client->req_len) - params;
@@ -1620,6 +1675,8 @@ SingleRenderAddTraps(ClientPtr client, xRenderAddTrapsReq *stuff)
     VERIFY_PICTURE(pPicture, stuff->picture, client, DixWriteAccess);
     if (!pPicture->pDrawable)
         return BadDrawable;
+    if (PictureDrawableDenied(client, pPicture, XNOTIFY_MANAGE))
+        return BadAccess;
     ntraps = (client->req_len << 2) - sizeof(xRenderAddTrapsReq);
     if (ntraps % sizeof(xTrap))
         return BadLength;
