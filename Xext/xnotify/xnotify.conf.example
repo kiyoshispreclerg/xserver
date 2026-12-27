@@ -15,18 +15,29 @@
 #   DENY  <action>                 — revoke a single action globally
 #
 # Available actions:
-#   ATTACH        — shared memory attach (MIT-SHM extension)
+#   ATTACH        — shared memory attach (MIT-SHM), DRI3 GPU fd
 #   SELECTION     — X selection (clipboard) read / write
-#   COMPOSITE     — composite window redirect
-#   SCREEN        — screen capture (XGetImage / XCopyArea on root)
+#   COMPOSITE     — composite window redirect / unredirect
+#   SCREEN        — reading other clients' drawables (GetImage, CopyArea
+#                   source, Render source/mask, Damage watch, Xv capture,
+#                   DRI3 pixmap export)
 #   RECORD        — RECORD extension (event monitoring / macro recorders)
-#   CURSOR        — cursor image capture (XFixes)
-#   INPUT_GRAB    — keyboard / pointer grabs
+#   CURSOR        — cursor image capture, hide/replace cursor (XFixes)
+#   INPUT_GRAB    — keyboard / pointer grabs, pointer barriers
 #   INPUT_INJECT  — XTest input injection
-#   HOTKEY        — global hotkey grabs
+#   HOTKEY        — passive key/button/enter grabs on foreign windows
 #   INPUT         — raw input access (XInput)
-#   MANAGE        — window management (SubstructureRedirect)
+#   MANAGE        — other clients' windows (configure, destroy, map,
+#                   reparent, properties, shape, drawing into them),
+#                   server administration (KillClient, hosts, access
+#                   control, font path), device/keymap remapping and
+#                   hierarchy, XRes client enumeration
 #   GRAB_OVERRIDE — bypass grab restrictions
+#   WARP          — pointer warping
+#   FOCUS         — input focus change (core and XInput)
+#   RANDR         — display configuration: every mutating RandR request,
+#                   XF86VidMode, DPMS, screensaver, Xv port control
+#   OVERLAY       — override-redirect windows / composite overlay
 #
 # Lines starting with '#' are comments.  Blank lines are ignored.
 

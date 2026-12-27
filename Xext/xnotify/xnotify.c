@@ -57,6 +57,8 @@
 #include "include/extnsionst.h"
 #include "include/extension.h"
 #include "miext/extinit_priv.h"
+#include "windowstr.h"
+#include "dix/resource_priv.h"
 
 Bool        noXnotifyExtension = FALSE;
 
@@ -1486,6 +1488,31 @@ XnotifyReport(ClientPtr client, const int action) {
  * @param action XNOTIFY_* action bit being attempted
  * @return TRUE if allowed, FALSE if denied
  */
+Bool
+XnotifyDrawableIsForeign(ClientPtr client, DrawablePtr pDraw)
+{
+    if (!client || !pDraw)
+        return FALSE;
+    if (WindowDrawable(pDraw->type))
+        return ((WindowPtr) pDraw)->owner != client;
+    /* Pixmaps carry no owner field; the creating client is in the XID. */
+    return CLIENT_BITS(pDraw->id) != client->clientAsMask;
+}
+
+Bool
+XnotifyWindowTreeIsForeign(ClientPtr client, WindowPtr pWin)
+{
+    if (!client || !pWin)
+        return FALSE;
+    if (pWin->owner != client)
+        return TRUE;
+    for (WindowPtr pChild = pWin->firstChild; pChild; pChild = pChild->nextSib) {
+        if (XnotifyWindowTreeIsForeign(client, pChild))
+            return TRUE;
+    }
+    return FALSE;
+}
+
 Bool
 XnotifyIsAllowed(ClientPtr client, const int action) {
     if (!xnotify_enabled)
