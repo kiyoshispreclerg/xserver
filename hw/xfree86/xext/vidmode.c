@@ -53,6 +53,7 @@ from Kaleb S. KEITHLEY
 #include "vidmodestr.h"
 #include "globals.h"
 #include "protocol-versions.h"
+#include "Xext/xnotify/xnotify.h"
 
 static int VidModeErrorBase;
 static int VidModeAllowNonLocal;
@@ -1665,6 +1666,26 @@ static int
 ProcVidModeDispatch(ClientPtr client)
 {
     REQUEST(xReq);
+
+    /* Mode switching, modelines, viewport and gamma are display
+     * configuration: RANDR, like their RandR equivalents. */
+    switch (stuff->data) {
+    case X_XF86VidModeAddModeLine:
+    case X_XF86VidModeDeleteModeLine:
+    case X_XF86VidModeModModeLine:
+    case X_XF86VidModeSwitchMode:
+    case X_XF86VidModeSwitchToMode:
+    case X_XF86VidModeLockModeSwitch:
+    case X_XF86VidModeSetViewPort:
+    case X_XF86VidModeSetGamma:
+    case X_XF86VidModeSetGammaRamp:
+        if (!XnotifyIsAllowed(client, XNOTIFY_RANDR))
+            return BadAccess;
+        break;
+    default:
+        break;
+    }
+
     switch (stuff->data) {
     case X_XF86VidModeQueryVersion:
         return ProcVidModeQueryVersion(client);
