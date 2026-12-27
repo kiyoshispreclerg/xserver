@@ -44,6 +44,7 @@
 #include "damagestr.h"
 #include "protocol-versions.h"
 #include "dixstruct_priv.h"
+#include "Xext/xnotify/xnotify.h"
 
 typedef struct _DamageClient {
     CARD32 major_version;
@@ -296,6 +297,14 @@ static int doDamageCreate(ClientPtr client, DamageExtPtr *ext, xDamageCreateReq 
     X_CALL_CHECK_ERR(dixLookupDrawable(&pDrawable, stuff->drawable, client, 0,
                             DixGetAttrAccess | DixReadAccess));
 
+    /* Watching another client's drawable reports its activity and
+     * geometry: SCREEN, with a COMPOSITE grant (the compositor's
+     * normal reason to be here) accepted instead of prompting again. */
+    if (XnotifyDrawableIsForeign(client, pDrawable) &&
+        !XnotifyHasGrant(client, XNOTIFY_COMPOSITE) &&
+        !XnotifyIsAllowed(client, XNOTIFY_SCREEN))
+        return BadAccess;
+
     switch (stuff->level) {
     case XDamageReportRawRectangles:
         level = DamageReportRawRegion;
@@ -482,6 +491,10 @@ ProcDamageAdd(ClientPtr client)
     VERIFY_REGION(pRegion, stuff->region, client, DixWriteAccess);
 
     X_CALL_CHECK_ERR(dixLookupDrawable(&pDrawable, stuff->drawable, client, 0, DixWriteAccess));
+
+    if (XnotifyDrawableIsForeign(client, pDrawable) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     /* The region is relative to the drawable origin, so translate it out to
      * screen coordinates like damage expects.
