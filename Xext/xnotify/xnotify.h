@@ -92,6 +92,13 @@ ClientExeInfo GetClientExeInfo(ClientPtr client);
 void XnotifyReport(ClientPtr client, const int action);
 void XnotifyAddPending(const char *exe, int action);
 Bool XnotifyIsAllowed(ClientPtr client, const int action);
+/* Ownership helpers for the gates: is this drawable/window another
+ * client's? The root window belongs to the server, so it counts as
+ * foreign for every client. The tree variant also looks at descendants,
+ * for the *Subwindows requests and for destroying a frame that holds
+ * another client's window. */
+Bool XnotifyDrawableIsForeign(ClientPtr client, DrawablePtr pDraw);
+Bool XnotifyWindowTreeIsForeign(ClientPtr client, WindowPtr pWin);
 Bool XnotifyHasGrant(ClientPtr client, const int action);
 Bool XnotifyIsGranted(ClientPtr client, const int action);
 void XnotifyAllowExe(const int action, const char *exe_path, const char *args);

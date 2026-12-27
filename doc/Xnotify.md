@@ -1,6 +1,6 @@
-# Xnotify — Permission Notification Extension for XLibre
+# Xnotify — Permission Notification Extension for XiS
 
-**Xnotify** is a small X extension added to this [personal fork of XLibre](https://github.com/kiyoshispreclerg/xserver/tree/xnotify) that allows:
+**Xnotify** is a small X extension added to XiS (a personal fork of XLibre) that allows:
 
 - Real-time notification when a client attempts to perform privileged actions.
 - Default operation using static configuration files in `<ServerConfigDir>/xnotify.conf*`.
@@ -8,13 +8,31 @@
 
 ### Currently Protected Actions
 
+- `ATTACH`        — MIT-SHM attach, DRI3 GPU fd
 - `SELECTION`     — Clipboard access
-- `COMPOSITE`     — Access windows
-- `SCREEN`        — Capture and draw to screen
-- `CURSOR`        — Capture cursor
-- `INPUT`         — Raw keyboard access
-- `INPUT_GRAB`    — Input grab
-- and more.
+- `COMPOSITE`     — Composite redirect/unredirect of other windows
+- `SCREEN`        — Reading other clients' drawables (capture, Render
+  source/mask, Damage watch, Xv capture, DRI3 pixmap export)
+- `RECORD`        — RECORD extension
+- `CURSOR`        — Cursor image capture, hide/replace cursor
+- `INPUT_GRAB`    — Active keyboard/pointer/device grabs, pointer barriers
+- `INPUT_INJECT`  — XTest input injection
+- `HOTKEY`        — Passive grabs on foreign windows (key, button, enter)
+- `INPUT`         — Receiving input destined for other windows
+- `MANAGE`        — Other clients' windows (configure, destroy, map,
+  reparent, properties, shape, drawing into them), server administration
+  (KillClient, hosts, access control, font path), device/keymap
+  remapping and hierarchy, XRes client enumeration
+- `GRAB_OVERRIDE` — Bypass grab restrictions
+- `WARP`          — Pointer warping
+- `FOCUS`         — Input focus change (core and XInput)
+- `RANDR`         — Display configuration: every mutating RandR request,
+  XF86VidMode, DPMS, screensaver, Xv port control
+- `OVERLAY`       — Override-redirect windows / composite overlay
+
+Operations on the client's own windows and resources stay free; the root
+window counts as foreign, so painting or configuring the desktop needs
+the corresponding grant.
 
 ### Operating Modes
 
