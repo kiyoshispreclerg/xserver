@@ -66,6 +66,7 @@ in this Software without prior written authorization from the X Consortium.
 #include "protocol-versions.h"
 
 #include "saver_intern.h"
+#include "Xext/xnotify/xnotify.h"
 
 Bool noScreenSaverExtension = FALSE;
 
@@ -1264,6 +1265,19 @@ static int
 ProcScreenSaverDispatch(ClientPtr client)
 {
     REQUEST(xReq);
+
+    /* Screensaver attributes/suspend act on the whole display: RANDR. */
+    switch (stuff->data) {
+        case X_ScreenSaverSetAttributes:
+        case X_ScreenSaverUnsetAttributes:
+        case X_ScreenSaverSuspend:
+            if (!XnotifyIsAllowed(client, XNOTIFY_RANDR))
+                return BadAccess;
+            break;
+        default:
+            break;
+    }
+
     switch (stuff->data) {
         case X_ScreenSaverQueryVersion:
             return ProcScreenSaverQueryVersion(client);
