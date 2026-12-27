@@ -36,6 +36,7 @@
 #include <protocol-versions.h>
 #include "drm_defines.h"
 #include "dixstruct_priv.h"
+#include "Xext/xnotify/xnotify.h"
 
 static CARD32
 dri3_screen_minor_version(ScreenPtr screen)
@@ -125,6 +126,11 @@ proc_dri3_open(ClientPtr client)
         if (drawable->pScreen != provider->pScreen)
             return BadMatch;
     }
+
+    /* Hands out a DRM fd: GPU buffer sharing, gated like MIT-SHM
+     * ATTACH. */
+    if (!XnotifyIsAllowed(client, XNOTIFY_ATTACH))
+        return BadAccess;
 
     ScreenPtr screen = drawable->pScreen;
 
@@ -225,6 +231,10 @@ proc_dri3_buffer_from_pixmap(ClientPtr client)
         client->errorValue = stuff->pixmap;
         return rc;
     }
+    /* Exporting another client's pixmap as a dma-buf reads it. */
+    if (XnotifyDrawableIsForeign(client, &pixmap->drawable) &&
+        !XnotifyIsAllowed(client, XNOTIFY_SCREEN))
+        return BadAccess;
 
     xDRI3BufferFromPixmapReply reply = {
         .nfd = 1,
@@ -466,6 +476,9 @@ proc_dri3_buffers_from_pixmap(ClientPtr client)
         client->errorValue = stuff->pixmap;
         return rc;
     }
+    if (XnotifyDrawableIsForeign(client, &pixmap->drawable) &&
+        !XnotifyIsAllowed(client, XNOTIFY_SCREEN))
+        return BadAccess;
 
     uint32_t strides[4], offsets[4];
     uint64_t modifier;
