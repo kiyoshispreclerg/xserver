@@ -36,6 +36,7 @@
 #include "include/misc.h"
 #include "hashtable.h"
 #include "picturestr.h"
+#include "Xext/xnotify/xnotify.h"
 
 Bool noResExtension = FALSE;
 
@@ -897,6 +898,13 @@ static int
 ProcResDispatch(ClientPtr client)
 {
     REQUEST(xReq);
+
+    /* Enumerating clients and their resources is an inventory of
+     * what everyone is running: MANAGE, like QueryTree. */
+    if (stuff->data != X_XResQueryVersion &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
+
     switch (stuff->data) {
     case X_XResQueryVersion:
         return ProcXResQueryVersion(client);
