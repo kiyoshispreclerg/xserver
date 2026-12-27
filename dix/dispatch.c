@@ -656,6 +656,16 @@ ProcCreateWindow(ClientPtr client)
             vals[ov_slot] = 0;
     }
 
+    /* Creating a child inside another client's window (the root is
+     * exempt: every top-level window is created there). */
+    WindowPtr pParent;
+    if (dixLookupWindow(&pParent, stuff->parent, client, DixAddAccess) == Success &&
+        pParent->parent && pParent->owner != client &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->parent;
+        return BadAccess;
+    }
+
     return DoCreateWindowReq(client, stuff->wid, stuff->parent, stuff->x,
                              stuff->y, stuff->width, stuff->height,
                              stuff->borderWidth, stuff->class, stuff->mask,
@@ -687,6 +697,12 @@ ProcChangeWindowAttributes(ClientPtr client)
             vals[ov_slot] = 0;
     }
 
+    if ((stuff->valueMask & ~CWEventMask) && pWin->owner != client &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->window;
+        return BadAccess;
+    }
+
     return ChangeWindowAttributes(pWin,
                                   stuff->valueMask, (XID *) &stuff[1], client);
 }
@@ -716,6 +732,11 @@ ProcDestroyWindow(ClientPtr client)
     int rc = dixLookupWindow(&pWin, stuff->id, client, DixDestroyAccess);
     if (rc != Success)
         return rc;
+    if (pWin->parent && XnotifyWindowTreeIsForeign(client, pWin) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->id;
+        return BadAccess;
+    }
     return DoDestroyWindowReq(client, pWin);
 }
 
@@ -733,6 +754,11 @@ ProcDestroySubwindows(ClientPtr client)
     rc = dixLookupWindow(&pWin, stuff->id, client, DixRemoveAccess);
     if (rc != Success)
         return rc;
+    if (XnotifyWindowTreeIsForeign(client, pWin) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->id;
+        return BadAccess;
+    }
     return DestroySubwindows(pWin, client);
 }
 
@@ -761,6 +787,10 @@ ProcChangeSaveSet(ClientPtr client)
     rc = dixLookupWindow(&pWin, stuff->window, client, DixManageAccess);
     if (rc != Success)
         return rc;
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->window;
+        return BadAccess;
+    }
     return DoChangeSaveSetReq(client, pWin, stuff->mode);
 }
 
@@ -784,6 +814,12 @@ DoReparentWindowReq(ClientPtr client, XID window, XID parent, int x, int y)
     if ((pWin->drawable.class != InputOnly) &&
         (pParent->drawable.class == InputOnly))
         return BadMatch;
+    if ((XnotifyWindowTreeIsForeign(client, pWin) ||
+         (pParent->parent && pParent->owner != client)) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = window;
+        return BadAccess;
+    }
     return ReparentWindow(pWin, pParent, (short) x, (short) y, client);
 }
 
@@ -811,6 +847,11 @@ ProcMapWindow(ClientPtr client)
     int rc = dixLookupWindow(&pWin, stuff->id, client, DixShowAccess);
     if (rc != Success)
         return rc;
+    if (pWin->parent && XnotifyWindowTreeIsForeign(client, pWin) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->id;
+        return BadAccess;
+    }
     MapWindow(pWin, client);
     /* update cache to say it is mapped */
     return Success;
@@ -827,6 +868,11 @@ ProcMapSubwindows(ClientPtr client)
     int rc = dixLookupWindow(&pWin, stuff->id, client, DixListAccess);
     if (rc != Success)
         return rc;
+    if (XnotifyWindowTreeIsForeign(client, pWin) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->id;
+        return BadAccess;
+    }
     MapSubwindows(pWin, client);
     /* update cache to say it is mapped */
     return Success;
@@ -846,6 +892,11 @@ ProcUnmapWindow(ClientPtr client)
     rc = dixLookupWindow(&pWin, stuff->id, client, DixHideAccess);
     if (rc != Success)
         return rc;
+    if (pWin->parent && XnotifyWindowTreeIsForeign(client, pWin) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->id;
+        return BadAccess;
+    }
     UnmapWindow(pWin, FALSE);
     /* update cache to say it is mapped */
     return Success;
@@ -865,6 +916,11 @@ ProcUnmapSubwindows(ClientPtr client)
     rc = dixLookupWindow(&pWin, stuff->id, client, DixListAccess);
     if (rc != Success)
         return rc;
+    if (XnotifyWindowTreeIsForeign(client, pWin) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->id;
+        return BadAccess;
+    }
     UnmapSubwindows(pWin);
     return Success;
 }
@@ -887,6 +943,20 @@ ProcConfigureWindow(ClientPtr client)
     len = client->req_len - bytes_to_int32(sizeof(xConfigureWindowReq));
     if (Ones((Mask) stuff->mask) != len)
         return BadLength;
+    if (pWin->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+        client->errorValue = stuff->window;
+        return BadAccess;
+    }
+    if (stuff->mask & CWSibling) {
+        XID *vals = (XID *)(&stuff[1]);
+        int sib_slot = Ones(stuff->mask & (CWSibling - 1));
+        WindowPtr pSib;
+        if (dixLookupWindow(&pSib, vals[sib_slot], client, DixManageAccess) == Success &&
+            pSib->owner != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+            client->errorValue = vals[sib_slot];
+            return BadAccess;
+        }
+    }
     return ConfigureWindow(pWin, (Mask) stuff->mask, (XID *) &stuff[1], client);
 }
 
@@ -908,6 +978,13 @@ ProcCirculateWindow(ClientPtr client)
     rc = dixLookupWindow(&pWin, stuff->window, client, DixManageAccess);
     if (rc != Success)
         return rc;
+    for (WindowPtr pChild = pWin->firstChild; pChild; pChild = pChild->nextSib) {
+        if (pChild->owner != client &&
+            !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+            client->errorValue = stuff->window;
+            return BadAccess;
+        }
+    }
     CirculateWindow(pWin, (int) stuff->direction, client);
     return Success;
 }
@@ -1653,6 +1730,17 @@ ProcFreeGC(ClientPtr client)
     return Success;
 }
 
+/* Drawing into another client's drawable is managing its window by
+ * other means (a fake password prompt painted over the real one is the
+ * classic case): same MANAGE gate as configuring it. The root counts
+ * as foreign, so painting the desktop needs the grant too. */
+static Bool
+DrawForeignDenied(ClientPtr client, DrawablePtr pDraw)
+{
+    return XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE);
+}
+
 int
 ProcClearToBackground(ClientPtr client)
 {
@@ -1676,6 +1764,8 @@ ProcClearToBackground(ClientPtr client)
         client->errorValue = stuff->exposures;
         return BadValue;
     }
+    if (DrawForeignDenied(client, &pWin->drawable))
+        return Success;
     (*pWin->drawable.pScreen->ClearToBackground) (pWin, stuff->x, stuff->y,
                                                   stuff->width, stuff->height,
                                                   (Bool) stuff->exposures);
@@ -1754,6 +1844,10 @@ ProcCopyArea(ClientPtr client)
     }
 
     VALIDATE_DRAWABLE_AND_GC(stuff->dstDrawable, pDst, DixWriteAccess);
+    if (DrawForeignDenied(client, pDst)) {
+        client->errorValue = stuff->dstDrawable;
+        return BadMatch;
+    }
     if (stuff->dstDrawable != stuff->srcDrawable) {
         rc = dixLookupDrawable(&pSrc, stuff->srcDrawable, client, 0,
                                DixReadAccess);
@@ -1805,6 +1899,10 @@ ProcCopyPlane(ClientPtr client)
     }
 
     VALIDATE_DRAWABLE_AND_GC(stuff->dstDrawable, pdstDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pdstDraw)) {
+        client->errorValue = stuff->dstDrawable;
+        return BadMatch;
+    }
     if (stuff->dstDrawable != stuff->srcDrawable) {
         rc = dixLookupDrawable(&psrcDraw, stuff->srcDrawable, client, 0,
                                DixReadAccess);
@@ -1857,6 +1955,8 @@ ProcPolyPoint(ClientPtr client)
         return BadValue;
     }
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
     npoint = bytes_to_int32((client->req_len << 2) - sizeof(xPolyPointReq));
     if (npoint)
         (*pGC->ops->PolyPoint) (pDraw, pGC, stuff->coordMode, npoint,
@@ -1883,6 +1983,8 @@ ProcPolyLine(ClientPtr client)
         return BadValue;
     }
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
     npoint = bytes_to_int32((client->req_len << 2) - sizeof(xPolyLineReq));
     if (npoint > 1)
         (*pGC->ops->Polylines) (pDraw, pGC, stuff->coordMode, npoint,
@@ -1904,6 +2006,8 @@ ProcPolySegment(ClientPtr client)
     DrawablePtr pDraw;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
     nsegs = (client->req_len << 2) - sizeof(xPolySegmentReq);
     if (nsegs & 4)
         return BadLength;
@@ -1927,6 +2031,8 @@ ProcPolyRectangle(ClientPtr client)
     DrawablePtr pDraw;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
     nrects = (client->req_len << 2) - sizeof(xPolyRectangleReq);
     if (nrects & 4)
         return BadLength;
@@ -1951,6 +2057,8 @@ ProcPolyArc(ClientPtr client)
     DrawablePtr pDraw;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
     narcs = (client->req_len << 2) - sizeof(xPolyArcReq);
     if (narcs % sizeof(xArc))
         return BadLength;
@@ -1983,6 +2091,8 @@ ProcFillPoly(ClientPtr client)
     }
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
     things = bytes_to_int32((client->req_len << 2) - sizeof(xFillPolyReq));
     if (things)
         (*pGC->ops->FillPolygon) (pDraw, pGC, stuff->shape,
@@ -2007,6 +2117,8 @@ DoPolyFillRectangleReq(ClientPtr client, XID drawable, XID gc,
         return rc;
     if ((pGC->depth != pDraw->depth) || (pGC->pScreen != pDraw->pScreen))
         return BadMatch;
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
     if (pGC->serialNumber != pDraw->serialNumber)
         ValidateGC(pDraw, pGC);
     if (nrects)
@@ -2045,6 +2157,8 @@ ProcPolyFillArc(ClientPtr client)
     DrawablePtr pDraw;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
     narcs = (client->req_len << 2) - sizeof(xPolyFillArcReq);
     if (narcs % sizeof(xArc))
         return BadLength;
@@ -2080,6 +2194,8 @@ ProcPutImage(ClientPtr client)
     X_REQUEST_FIELD_CARD16(dstX);
     X_REQUEST_FIELD_CARD16(dstY);
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
 
     size_t length;                /* length of scanline server padded */
 
@@ -2390,6 +2506,8 @@ ProcPolyText(ClientPtr client)
     GCPtr pGC;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
 
     return PolyText(client,
                    pDraw,
@@ -2416,6 +2534,8 @@ ProcImageText8(ClientPtr client)
     X_REQUEST_VAR_FIELD(chars, stuff->nChars);
     X_REQUEST_VAR_END();
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
 
     return ImageText(client,
                     pDraw,
@@ -2442,6 +2562,8 @@ ProcImageText16(ClientPtr client)
     X_REQUEST_VAR_FIELD(chars, stuff->nChars << 1);
     X_REQUEST_VAR_END();
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (DrawForeignDenied(client, pDraw))
+        return Success;
 
     return ImageText(client,
                     pDraw,
@@ -3356,6 +3478,8 @@ ProcChangeHosts(ClientPtr client)
     X_REQUEST_VAR_FIELD(host, stuff->hostLength);
     X_REQUEST_VAR_END();
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     if (stuff->mode == HostInsert)
         return AddHost(client, (int) stuff->hostFamily,
                        stuff->hostLength, host);
@@ -3419,6 +3543,8 @@ ProcChangeAccessControl(ClientPtr client)
         client->errorValue = stuff->mode;
         return BadValue;
     }
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     return ChangeAccessControl(client, stuff->mode == EnableAccess);
 }
 
@@ -3453,12 +3579,18 @@ ProcKillClient(ClientPtr client)
     int rc;
 
     if (stuff->id == AllTemporary) {
+        if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+            return BadAccess;
         CloseDownRetainedResources();
         return Success;
     }
 
     rc = dixLookupResourceOwner(&killclient, stuff->id, client, DixDestroyAccess);
     if (rc == Success) {
+        if (killclient != client && !XnotifyIsAllowed(client, XNOTIFY_MANAGE)) {
+            client->errorValue = stuff->id;
+            return BadAccess;
+        }
         CloseDownClient(killclient);
         if (client == killclient) {
             /* force yield and return Success, so that Dispatch()
@@ -3495,6 +3627,8 @@ ProcSetFontPath(ClientPtr client)
     }
     if (total >= 4)
         return BadLength;
+    if (!XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     return SetFontPath(client, stuff->nFonts, (unsigned char *) &stuff[1]);
 }
 
