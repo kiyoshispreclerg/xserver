@@ -55,6 +55,7 @@ SOFTWARE.
 #include "opaque.h"
 
 #include "xvdisp.h"
+#include "Xext/xnotify/xnotify.h"
 
 #ifdef XINERAMA
 unsigned long XvXRTPort;
@@ -183,6 +184,9 @@ SingleXvPutVideo(ClientPtr client)
     X_REQUEST_HEAD_STRUCT(xvPutVideoReq);
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     VALIDATE_XV_PORT(stuff->port, pPort, DixReadAccess);
 
     if (!(pPort->pAdaptor->type & XvInputMask) ||
@@ -239,6 +243,9 @@ SingleXvPutStill(ClientPtr client)
     int status;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     VALIDATE_XV_PORT(stuff->port, pPort, DixReadAccess);
 
     if (!(pPort->pAdaptor->type & XvInputMask) ||
@@ -306,6 +313,9 @@ ProcXvGetVideo(ClientPtr client)
     int status;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixReadAccess);
+    if (XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_SCREEN))
+        return BadAccess;
     VALIDATE_XV_PORT(stuff->port, pPort, DixReadAccess);
 
     if (!(pPort->pAdaptor->type & XvOutputMask) ||
@@ -346,6 +356,9 @@ ProcXvGetStill(ClientPtr client)
     int status;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixReadAccess);
+    if (XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_SCREEN))
+        return BadAccess;
     VALIDATE_XV_PORT(stuff->port, pPort, DixReadAccess);
 
     if (!(pPort->pAdaptor->type & XvOutputMask) ||
@@ -402,6 +415,8 @@ ProcXvGrabPort(ClientPtr client)
 
     VALIDATE_XV_PORT(stuff->port, pPort, DixReadAccess);
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_RANDR))
+        return BadAccess;
     status = XvdiGrabPort(client, pPort, stuff->time, &result);
 
     if (status != Success) {
@@ -441,6 +456,9 @@ SingleXvStopVideo(ClientPtr client)
     ret = dixLookupDrawable(&pDraw, stuff->drawable, client, 0, DixWriteAccess);
     if (ret != Success)
         return ret;
+    if (XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     return XvdiStopVideo(client, pPort, pDraw);
 }
@@ -472,6 +490,8 @@ SingleXvSetPortAttribute(ClientPtr client)
     XvPortPtr pPort;
     VALIDATE_XV_PORT(stuff->port, pPort, DixSetAttrAccess);
 
+    if (!XnotifyIsAllowed(client, XNOTIFY_RANDR))
+        return BadAccess;
     if (!ValidAtom(stuff->attribute)) {
         client->errorValue = stuff->attribute;
         return BadAtom;
@@ -620,6 +640,9 @@ SingleXvPutImage(ClientPtr client)
     CARD16 width, height;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     VALIDATE_XV_PORT(stuff->port, pPort, DixReadAccess);
 
     if (!(pPort->pAdaptor->type & XvImageMask) ||
@@ -713,6 +736,9 @@ SingleXvShmPutImage(ClientPtr client)
     CARD16 width, height;
 
     VALIDATE_DRAWABLE_AND_GC(stuff->drawable, pDraw, DixWriteAccess);
+    if (XnotifyDrawableIsForeign(client, pDraw) &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
     VALIDATE_XV_PORT(stuff->port, pPort, DixReadAccess);
 
     if (!(pPort->pAdaptor->type & XvImageMask) ||
