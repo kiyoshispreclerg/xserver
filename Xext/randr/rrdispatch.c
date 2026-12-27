@@ -26,6 +26,7 @@
 #include "os/fmt.h"
 #include "Xext/randr/randrstr_priv.h"
 #include "Xext/randr/rrdispatch_priv.h"
+#include "Xext/xnotify/xnotify.h"
 
 #include "protocol-versions.h"
 
@@ -222,6 +223,42 @@ ProcRRDispatch(ClientPtr client)
 {
     REQUEST(xReq);
     UpdateCurrentTimeIf();
+
+    /* Every mutating RandR request needs XNOTIFY_RANDR, not just
+     * SetScreenConfig/SetCrtcConfig/SetOutputPrimary as before:
+     * gamma, transform, panning, modes, output/provider properties,
+     * monitors and DRM leases reconfigure the display just as much.
+     * Queries and FreeLease (releasing the client's own lease) stay
+     * free. */
+    switch (stuff->data) {
+        case X_RRSetScreenConfig:
+        case X_RRSetScreenSize:
+        case X_RRConfigureOutputProperty:
+        case X_RRChangeOutputProperty:
+        case X_RRDeleteOutputProperty:
+        case X_RRCreateMode:
+        case X_RRDestroyMode:
+        case X_RRAddOutputMode:
+        case X_RRDeleteOutputMode:
+        case X_RRSetCrtcConfig:
+        case X_RRSetCrtcGamma:
+        case X_RRSetCrtcTransform:
+        case X_RRSetPanning:
+        case X_RRSetOutputPrimary:
+        case X_RRSetProviderOffloadSink:
+        case X_RRSetProviderOutputSource:
+        case X_RRConfigureProviderProperty:
+        case X_RRChangeProviderProperty:
+        case X_RRDeleteProviderProperty:
+        case X_RRSetMonitor:
+        case X_RRDeleteMonitor:
+        case X_RRCreateLease:
+            if (!XnotifyIsAllowed(client, XNOTIFY_RANDR))
+                return BadAccess;
+            break;
+        default:
+            break;
+    }
 
     switch (stuff->data) {
         case X_RRQueryVersion:              return ProcRRQueryVersion(client);
