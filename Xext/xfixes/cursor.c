@@ -56,6 +56,7 @@
 #include "include/list.h"
 #include "Xext/xinput/xibarriers.h"
 #include "Xext/xnotify/xnotify.h"
+#include "dix/resource_priv.h"
 
 #include "xfixesint.h"
 #include "scrnintstr.h"
@@ -453,6 +454,9 @@ ProcXFixesSetCursorName(ClientPtr client)
 
     CursorPtr pCursor;
     VERIFY_CURSOR(pCursor, stuff->cursor, client, DixSetAttrAccess);
+    if (CLIENT_BITS(stuff->cursor) != client->clientAsMask &&
+        !XnotifyIsAllowed(client, XNOTIFY_CURSOR))
+        return BadAccess;
     char *tchar = (char *) &stuff[1];
     Atom atom = MakeAtom(tchar, stuff->nbytes, TRUE);
     if (atom == BAD_RESOURCE)
@@ -666,6 +670,10 @@ ProcXFixesChangeCursor(ClientPtr client)
     VERIFY_CURSOR(pDestination, stuff->destination, client,
                   DixWriteAccess | DixSetAttrAccess);
 
+    /* Replaces the cursor everywhere it is in use, other clients'
+     * windows included. */
+    if (!XnotifyIsAllowed(client, XNOTIFY_CURSOR))
+        return BadAccess;
     ReplaceCursor(pSource, TestForCursor, (void *) pDestination);
     return Success;
 }
@@ -691,6 +699,8 @@ ProcXFixesChangeCursorByName(ClientPtr client)
                   DixReadAccess | DixGetAttrAccess);
     char *tchar = (char *) &stuff[1];
     Atom name = MakeAtom(tchar, stuff->nbytes, FALSE);
+    if (name && !XnotifyIsAllowed(client, XNOTIFY_CURSOR))
+        return BadAccess;
     if (name)
         ReplaceCursor(pSource, TestForCursorName, &name);
     return Success;
@@ -806,6 +816,9 @@ ProcXFixesHideCursor(ClientPtr client)
      * Has client hidden the cursor before on this screen?
      * If so, just increment the count.
      */
+
+    if (!XnotifyIsAllowed(client, XNOTIFY_CURSOR))
+        return BadAccess;
 
     pChc = findCursorHideCount(client, pWin->drawable.pScreen);
     if (pChc != NULL) {
@@ -937,6 +950,9 @@ ProcXFixesCreatePointerBarrier(ClientPtr client)
 
     LEGAL_NEW_RESOURCE(stuff->barrier, client);
 
+    /* A barrier fences the pointer for everyone, not just its creator. */
+    if (!XnotifyIsAllowed(client, XNOTIFY_INPUT_GRAB))
+        return BadAccess;
     return XICreatePointerBarrier(client, stuff);
 }
 
