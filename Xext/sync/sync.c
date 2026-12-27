@@ -68,6 +68,7 @@ PERFORMANCE OF THIS SOFTWARE.
 #include "os/osdep.h"
 
 #include "scrnintstr.h"
+#include "Xext/xnotify/xnotify.h"
 #include "os.h"
 #include "extnsionst.h"
 #include "dixstruct.h"
@@ -1368,6 +1369,10 @@ ProcSyncSetPriority(ClientPtr client)
         X_CALL_CHECK_ERR(dixLookupResourceOwner(&priorityclient, stuff->id, client,
                              DixSetAttrAccess));
     }
+
+    if (priorityclient != client &&
+        !XnotifyIsAllowed(client, XNOTIFY_MANAGE))
+        return BadAccess;
 
     if (priorityclient->priority != stuff->priority) {
         priorityclient->priority = stuff->priority;
