@@ -422,7 +422,7 @@ PictureInitIndexedFormat(ScreenPtr pScreen, PictFormatPtr format)
             return FALSE;
 
         if (dixCreateColormap(dixAllocServerXID(), pScreen, pVisual,
-                              &format->index.pColormap, AllocNone, 0)
+                              &format->index.pColormap, AllocNone, serverClient)
             != Success)
             return FALSE;
     }
@@ -1373,6 +1373,9 @@ int
 FreePicture(void *value, XID pid)
 {
     PicturePtr pPicture = (PicturePtr) value;
+
+    if (!pPicture)
+        return Success;
 
     if (--pPicture->refcnt == 0) {
         free(pPicture->transform);
