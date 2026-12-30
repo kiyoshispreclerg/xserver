@@ -329,7 +329,7 @@ ms_present_check_unflip(RRCrtcPtr crtc,
     if (!ms->atomic_modeset_capable) {
         if (ms_flip_is_per_crtc(screen, pixmap))
             return FALSE;
-        if (pixmap->devKind != gbm_bo_get_stride(ms->drmmode.front_bo))
+        if (pixmap->devKind != drmmode_bo_get_stride(ms->drmmode.front_bo))
             return FALSE;
     }
 
