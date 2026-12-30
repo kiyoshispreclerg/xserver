@@ -41,6 +41,7 @@
 #include <xf86str.h>
 
 #include "driver.h"
+#include "drmmode_bo.h"
 #include "drmmode_display.h"
 
 #if 0
